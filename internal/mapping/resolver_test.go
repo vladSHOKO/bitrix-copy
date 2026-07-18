@@ -93,15 +93,33 @@ func TestResolveRejectsMultipleWildcards(t *testing.T) {
 func TestResolveRejectsPathOutsideProjectRoot(t *testing.T) {
 	root := t.TempDir()
 
-	_, err := Resolve(root, []config.Mapping{
-		{From: "../outside", To: "bitrix/components"},
-	})
-	if err == nil {
-		t.Fatal("expected error")
+	tests := []struct {
+		name    string
+		mapping config.Mapping
+	}{
+		{
+			name:    "from outside project root",
+			mapping: config.Mapping{From: "../outside", To: "bitrix/components"},
+		},
+		{
+			name:    "to outside project root",
+			mapping: config.Mapping{From: "local/components", To: "../outside"},
+		},
 	}
 
-	if !strings.Contains(err.Error(), "outside project root") {
-		t.Fatalf("unexpected error: %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mustMkdirAll(t, filepath.Join(root, "local/components"))
+
+			_, err := Resolve(root, []config.Mapping{tt.mapping})
+			if err == nil {
+				t.Fatal("expected error")
+			}
+
+			if !strings.Contains(err.Error(), "outside project root") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
 	}
 }
 
