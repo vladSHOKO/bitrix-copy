@@ -1,0 +1,14 @@
+mappings:
+  - from: local/modules/*/install/components
+    to: bitrix/components
+
+  - from: local/modules/*/install/admin
+    to: bitrix/admin
+
+ignore:
+  - ".git/**"
+  - ".idea/**"
+  - "*.tmp"
+  - "*.swp"
+
+debounceMs: 200
