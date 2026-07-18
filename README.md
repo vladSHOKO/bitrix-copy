@@ -6,6 +6,36 @@
 
 ## Установка
 
+В репозитории есть готовые бинарники:
+
+| ОС | Архитектура | Файл |
+| --- | --- | --- |
+| Linux | amd64 | `dist/bitrix-copy-linux-amd64` |
+| Windows | amd64 | `dist/bitrix-copy-windows-amd64.exe` |
+| macOS | Intel | `dist/bitrix-copy-darwin-amd64` |
+| macOS | Apple Silicon | `dist/bitrix-copy-darwin-arm64` |
+
+Linux:
+
+```bash
+./dist/bitrix-copy-linux-amd64 sync
+./dist/bitrix-copy-linux-amd64 watch
+```
+
+Windows:
+
+```powershell
+.\dist\bitrix-copy-windows-amd64.exe sync
+.\dist\bitrix-copy-windows-amd64.exe watch
+```
+
+macOS:
+
+```bash
+./dist/bitrix-copy-darwin-arm64 sync
+./dist/bitrix-copy-darwin-arm64 watch
+```
+
 Пока проект находится в разработке, команды можно запускать через Go:
 
 ```bash
