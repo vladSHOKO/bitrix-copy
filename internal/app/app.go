@@ -2,9 +2,11 @@ package app
 
 import (
 	"fmt"
+	"os"
 
 	"BitrixCopyChanges/internal/config"
 	"BitrixCopyChanges/internal/mapping"
+	"BitrixCopyChanges/internal/syncer"
 )
 
 type Options struct {
@@ -24,6 +26,15 @@ func RunSync(options Options) error {
 	}
 
 	printConfigSummary("sync", loaded, resolution, options.Verbose)
+	result, err := syncer.Sync(resolution.Mappings, syncer.Options{
+		Verbose: options.Verbose,
+		Writer:  os.Stdout,
+	})
+	printSyncSummary(result)
+	if err != nil {
+		return fmt.Errorf("sync completed with errors: %w", err)
+	}
+
 	return nil
 }
 
@@ -71,4 +82,10 @@ func printConfigSummary(command string, loaded config.LoadedConfig, resolution m
 			fmt.Printf("ignore %d: %s\n", index+1, rule)
 		}
 	}
+}
+
+func printSyncSummary(result syncer.Result) {
+	fmt.Printf("copied files: %d\n", result.Copied)
+	fmt.Printf("skipped files: %d\n", result.Skipped)
+	fmt.Printf("errors: %d\n", result.Errors)
 }
