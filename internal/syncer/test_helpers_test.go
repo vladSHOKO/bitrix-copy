@@ -47,3 +47,16 @@ func assertFileMode(t *testing.T, path string, expected os.FileMode) {
 		t.Fatalf("expected %s mode %v, got %v", path, expected, info.Mode().Perm())
 	}
 }
+
+func assertFileMissing(t *testing.T, path string) {
+	t.Helper()
+
+	_, err := os.Stat(path)
+	if err == nil {
+		t.Fatalf("expected %s to be missing", path)
+	}
+
+	if !os.IsNotExist(err) {
+		t.Fatalf("stat %s: %v", path, err)
+	}
+}

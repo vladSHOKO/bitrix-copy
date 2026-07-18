@@ -8,12 +8,14 @@ import (
 	"os"
 	"path/filepath"
 
+	"BitrixCopyChanges/internal/ignore"
 	"BitrixCopyChanges/internal/mapping"
 )
 
 type Options struct {
-	Verbose bool
-	Writer  io.Writer
+	IgnoreMatcher ignore.Matcher
+	Verbose       bool
+	Writer        io.Writer
 }
 
 type Result struct {
@@ -49,7 +51,13 @@ func syncMapping(resolved mapping.ResolvedMapping, options Options) (Result, err
 	var copyErrors []error
 
 	sourceFS := os.DirFS(resolved.SourceRoot)
-	walkErr := WalkFiles(sourceFS, func(relativePath string, entry fs.DirEntry) error {
+	walkErr := WalkFiles(sourceFS, WalkOptions{
+		IgnoreMatcher: options.IgnoreMatcher,
+		OnSkipped: func(relativePath string) {
+			sourcePath := filepath.Join(resolved.SourceRoot, filepath.FromSlash(relativePath))
+			logf(options, "skipped %s\n", sourcePath)
+		},
+	}, func(relativePath string, entry fs.DirEntry) error {
 		sourcePath := filepath.Join(resolved.SourceRoot, filepath.FromSlash(relativePath))
 		targetPath := filepath.Join(resolved.TargetRoot, filepath.FromSlash(relativePath))
 
@@ -76,13 +84,18 @@ func syncMapping(resolved mapping.ResolvedMapping, options Options) (Result, err
 	return result, nil
 }
 
+type WalkOptions struct {
+	IgnoreMatcher ignore.Matcher
+	OnSkipped     func(relativePath string)
+}
+
 type WalkResult struct {
 	Skipped int
 	Errors  int
 	Errs    []error
 }
 
-func WalkFiles(sourceFS fs.FS, handleFile func(relativePath string, entry fs.DirEntry) error) WalkResult {
+func WalkFiles(sourceFS fs.FS, options WalkOptions, handleFile func(relativePath string, entry fs.DirEntry) error) WalkResult {
 	var result WalkResult
 
 	err := fs.WalkDir(sourceFS, ".", func(path string, entry fs.DirEntry, walkErr error) error {
@@ -96,8 +109,11 @@ func WalkFiles(sourceFS fs.FS, handleFile func(relativePath string, entry fs.Dir
 			return nil
 		}
 
-		if entry.Type()&fs.ModeSymlink != 0 {
+		if entry.Type()&fs.ModeSymlink != 0 || options.IgnoreMatcher.Match(path) {
 			result.Skipped++
+			if options.OnSkipped != nil {
+				options.OnSkipped(path)
+			}
 			return nil
 		}
 

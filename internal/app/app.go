@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"BitrixCopyChanges/internal/config"
+	"BitrixCopyChanges/internal/ignore"
 	"BitrixCopyChanges/internal/mapping"
 	"BitrixCopyChanges/internal/syncer"
 )
@@ -27,8 +28,9 @@ func RunSync(options Options) error {
 
 	printConfigSummary("sync", loaded, resolution, options.Verbose)
 	result, err := syncer.Sync(resolution.Mappings, syncer.Options{
-		Verbose: options.Verbose,
-		Writer:  os.Stdout,
+		IgnoreMatcher: ignore.New(loaded.Config.Ignore),
+		Verbose:       options.Verbose,
+		Writer:        os.Stdout,
 	})
 	printSyncSummary(result)
 	if err != nil {
