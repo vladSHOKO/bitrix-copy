@@ -34,8 +34,9 @@ func Load(configPath string) (LoadedConfig, error) {
 	}
 
 	return LoadedConfig{
-		Config: cfg,
-		Path:   resolvedPath,
+		Config:      cfg,
+		Path:        resolvedPath,
+		ProjectRoot: filepath.Dir(resolvedPath),
 	}, nil
 }
 

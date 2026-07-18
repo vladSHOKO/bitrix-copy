@@ -17,6 +17,7 @@ type Mapping struct {
 }
 
 type LoadedConfig struct {
-	Config Config
-	Path   string
+	Config      Config
+	Path        string
+	ProjectRoot string
 }

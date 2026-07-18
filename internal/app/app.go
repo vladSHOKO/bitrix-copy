@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"BitrixCopyChanges/internal/config"
+	"BitrixCopyChanges/internal/mapping"
 )
 
 type Options struct {
@@ -17,7 +18,12 @@ func RunSync(options Options) error {
 		return err
 	}
 
-	printConfigSummary("sync", loaded, options.Verbose)
+	resolution, err := mapping.Resolve(loaded.ProjectRoot, loaded.Config.Mappings)
+	if err != nil {
+		return err
+	}
+
+	printConfigSummary("sync", loaded, resolution, options.Verbose)
 	return nil
 }
 
@@ -27,22 +33,37 @@ func RunWatch(options Options) error {
 		return err
 	}
 
-	printConfigSummary("watch", loaded, options.Verbose)
+	resolution, err := mapping.Resolve(loaded.ProjectRoot, loaded.Config.Mappings)
+	if err != nil {
+		return err
+	}
+
+	printConfigSummary("watch", loaded, resolution, options.Verbose)
 	fmt.Println("watch command is not implemented yet")
 	return nil
 }
 
-func printConfigSummary(command string, loaded config.LoadedConfig, verbose bool) {
+func printConfigSummary(command string, loaded config.LoadedConfig, resolution mapping.Resolution, verbose bool) {
 	fmt.Printf("%s: loaded config %s\n", command, loaded.Path)
+	fmt.Printf("project root: %s\n", loaded.ProjectRoot)
 	fmt.Printf("mappings: %d\n", len(loaded.Config.Mappings))
+	fmt.Printf("resolved mappings: %d\n", len(resolution.Mappings))
 	fmt.Printf("debounceMs: %d\n", loaded.Config.DebounceMs)
 
 	if len(loaded.Config.Ignore) > 0 {
 		fmt.Printf("ignore rules: %d\n", len(loaded.Config.Ignore))
 	}
 
+	for _, warning := range resolution.Warnings {
+		fmt.Printf("warning: %s\n", warning)
+	}
+
 	for index, mapping := range loaded.Config.Mappings {
 		fmt.Printf("mapping %d: %s -> %s\n", index+1, mapping.From, mapping.To)
+	}
+
+	for index, resolved := range resolution.Mappings {
+		fmt.Printf("resolved %d: %s -> %s\n", index+1, resolved.SourceRoot, resolved.TargetRoot)
 	}
 
 	if verbose && len(loaded.Config.Ignore) > 0 {
