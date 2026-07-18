@@ -1,13 +1,17 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"BitrixCopyChanges/internal/config"
 	"BitrixCopyChanges/internal/ignore"
 	"BitrixCopyChanges/internal/mapping"
 	"BitrixCopyChanges/internal/syncer"
+	"BitrixCopyChanges/internal/watcher"
 )
 
 type Options struct {
@@ -52,8 +56,13 @@ func RunWatch(options Options) error {
 	}
 
 	printConfigSummary("watch", loaded, resolution, options.Verbose)
-	fmt.Println("watch command is not implemented yet")
-	return nil
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	return watcher.Watch(ctx, resolution.Mappings, watcher.Options{
+		IgnoreMatcher: ignore.New(loaded.Config.Ignore),
+		Writer:        os.Stdout,
+	})
 }
 
 func printConfigSummary(command string, loaded config.LoadedConfig, resolution mapping.Resolution, verbose bool) {
