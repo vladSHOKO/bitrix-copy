@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/fsnotify/fsnotify"
 
@@ -18,6 +20,7 @@ import (
 
 type Options struct {
 	IgnoreMatcher ignore.Matcher
+	Debounce      time.Duration
 	Writer        io.Writer
 }
 
@@ -31,6 +34,11 @@ func Watch(ctx context.Context, mappings []mapping.ResolvedMapping, options Opti
 	if err := addSourceDirectories(fileWatcher, mappings); err != nil {
 		return err
 	}
+
+	debouncer := newPathDebouncer(options.Debounce, func(sourcePath string) {
+		processFileEvent(mappings, sourcePath, options)
+	})
+	defer debouncer.Stop()
 
 	logf(options, "watch started\n")
 	for {
@@ -46,7 +54,7 @@ func Watch(ctx context.Context, mappings []mapping.ResolvedMapping, options Opti
 			if !ok {
 				return nil
 			}
-			handleEvent(fileWatcher, mappings, event, options)
+			handleEvent(fileWatcher, debouncer, event, options)
 		}
 	}
 }
@@ -79,7 +87,7 @@ func addDirectories(fileWatcher *fsnotify.Watcher, root string) error {
 	})
 }
 
-func handleEvent(fileWatcher *fsnotify.Watcher, mappings []mapping.ResolvedMapping, event fsnotify.Event, options Options) {
+func handleEvent(fileWatcher *fsnotify.Watcher, debouncer *pathDebouncer, event fsnotify.Event, options Options) {
 	if event.Op&fsnotify.Remove != 0 {
 		return
 	}
@@ -88,43 +96,51 @@ func handleEvent(fileWatcher *fsnotify.Watcher, mappings []mapping.ResolvedMappi
 		return
 	}
 
-	info, err := os.Stat(event.Name)
+	if event.Op&fsnotify.Create != 0 {
+		if info, err := os.Stat(event.Name); err == nil && info.IsDir() {
+			if err := addDirectories(fileWatcher, event.Name); err != nil {
+				logf(options, "watch directory error %s: %v\n", event.Name, err)
+			}
+			return
+		}
+	}
+
+	debouncer.Add(event.Name)
+}
+
+func processFileEvent(mappings []mapping.ResolvedMapping, sourcePath string, options Options) {
+	info, err := os.Stat(sourcePath)
 	if err != nil {
-		logf(options, "event skipped %s: %v\n", event.Name, err)
+		logf(options, "event skipped %s: %v\n", sourcePath, err)
 		return
 	}
 
 	if info.IsDir() {
-		if event.Op&fsnotify.Create != 0 {
-			if err := addDirectories(fileWatcher, event.Name); err != nil {
-				logf(options, "watch directory error %s: %v\n", event.Name, err)
-			}
-		}
 		return
 	}
 
 	if info.Mode()&os.ModeSymlink != 0 {
-		logf(options, "skipped %s\n", event.Name)
+		logf(options, "skipped %s\n", sourcePath)
 		return
 	}
 
-	resolved, relativePath, ok := findMappingForPath(mappings, event.Name)
+	resolved, relativePath, ok := findMappingForPath(mappings, sourcePath)
 	if !ok {
 		return
 	}
 
 	if options.IgnoreMatcher.Match(relativePath) {
-		logf(options, "skipped %s\n", event.Name)
+		logf(options, "skipped %s\n", sourcePath)
 		return
 	}
 
 	targetPath := filepath.Join(resolved.TargetRoot, filepath.FromSlash(relativePath))
-	if err := syncer.CopyFile(event.Name, targetPath); err != nil {
-		logf(options, "error %s -> %s: %v\n", event.Name, targetPath, err)
+	if err := syncer.CopyFile(sourcePath, targetPath); err != nil {
+		logf(options, "error %s -> %s: %v\n", sourcePath, targetPath, err)
 		return
 	}
 
-	logf(options, "copied %s -> %s\n", event.Name, targetPath)
+	logf(options, "copied %s -> %s\n", sourcePath, targetPath)
 }
 
 func findMappingForPath(mappings []mapping.ResolvedMapping, sourcePath string) (mapping.ResolvedMapping, string, bool) {
@@ -150,4 +166,52 @@ func logf(options Options, format string, args ...any) {
 	}
 
 	fmt.Fprintf(options.Writer, format, args...)
+}
+
+type pathDebouncer struct {
+	delay   time.Duration
+	process func(string)
+
+	mu     sync.Mutex
+	timers map[string]*time.Timer
+}
+
+func newPathDebouncer(delay time.Duration, process func(string)) *pathDebouncer {
+	return &pathDebouncer{
+		delay:   delay,
+		process: process,
+		timers:  make(map[string]*time.Timer),
+	}
+}
+
+func (debouncer *pathDebouncer) Add(path string) {
+	if debouncer.delay <= 0 {
+		debouncer.process(path)
+		return
+	}
+
+	debouncer.mu.Lock()
+	defer debouncer.mu.Unlock()
+
+	if timer, ok := debouncer.timers[path]; ok {
+		timer.Stop()
+	}
+
+	debouncer.timers[path] = time.AfterFunc(debouncer.delay, func() {
+		debouncer.mu.Lock()
+		delete(debouncer.timers, path)
+		debouncer.mu.Unlock()
+
+		debouncer.process(path)
+	})
+}
+
+func (debouncer *pathDebouncer) Stop() {
+	debouncer.mu.Lock()
+	defer debouncer.mu.Unlock()
+
+	for path, timer := range debouncer.timers {
+		timer.Stop()
+		delete(debouncer.timers, path)
+	}
 }

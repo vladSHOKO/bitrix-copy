@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"BitrixCopyChanges/internal/config"
 	"BitrixCopyChanges/internal/ignore"
@@ -61,6 +62,7 @@ func RunWatch(options Options) error {
 
 	return watcher.Watch(ctx, resolution.Mappings, watcher.Options{
 		IgnoreMatcher: ignore.New(loaded.Config.Ignore),
+		Debounce:      time.Duration(loaded.Config.DebounceMs) * time.Millisecond,
 		Writer:        os.Stdout,
 	})
 }
